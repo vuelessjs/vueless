@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi } from "vitest";
+import { nextTick } from "vue";
 
 import UDatePickerRange from "../UDatePickerRange.vue";
 import UInput from "../../ui.form-input/UInput.vue";
@@ -732,6 +733,43 @@ describe("UDatePickerRange.vue", () => {
       expect(lastEmittedValue.from).not.toBeNull();
       expect(lastEmittedValue.to).not.toBeNull();
       expect(lastEmittedValue.from).toBe(lastEmittedValue.to);
+    });
+
+    it("Menu – stays open after picking from date and closes after picking to date", async () => {
+      const component = mount(UDatePickerRange, {
+        props: {
+          variant: "input",
+          modelValue: { from: null, to: null },
+          dateFormat: "Y-m-d",
+          "onUpdate:modelValue": (value: RangeDate) => {
+            component.setProps({ modelValue: value });
+          },
+        },
+      });
+
+      const input = component.findComponent(UInput).get("input");
+
+      await input.trigger("focus");
+
+      const emitCountAfterOpen = component.emitted("update:modelValue")?.length ?? 0;
+      const days = component.findAll("[vl-key='day']");
+
+      await days[5].trigger("click");
+
+      expect(component.findComponent(UDatePickerRangePeriodMenu).exists()).toBe(true);
+      expect(component.emitted("update:modelValue")?.length ?? 0).toBe(emitCountAfterOpen);
+
+      await days[8].trigger("click");
+      await nextTick();
+
+      expect(component.findComponent(UDatePickerRangePeriodMenu).exists()).toBe(false);
+
+      const emittedValues = component.emitted("update:modelValue")!;
+      const lastEmittedValue = emittedValues[emittedValues.length - 1][0] as RangeDate;
+
+      expect(lastEmittedValue.from).not.toBeNull();
+      expect(lastEmittedValue.to).not.toBeNull();
+      expect(component.props("modelValue")).toEqual(lastEmittedValue);
     });
   });
 

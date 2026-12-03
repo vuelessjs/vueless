@@ -584,7 +584,12 @@ async function focusRangeInput(value: RangeDate) {
 }
 
 function onInputCalendar(value: RangeDate) {
-  focusRangeInput(value);
+  if (value.from && value.to) {
+    // Wait for modelValue to sync range inputs, otherwise their unmount re-emits stale values.
+    nextTick(deactivate);
+  } else {
+    focusRangeInput(value);
+  }
 
   calendarInnerValue.value = value;
 }
