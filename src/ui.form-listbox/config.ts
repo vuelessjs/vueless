@@ -15,7 +15,9 @@ export default /*tw*/ {
   listboxInput: {
     base: "{UInputSearch} sticky top-0 pt-1 bg-default z-10",
     searchInput: {
-      wrapper: "pl-2 pr-1 rounded-none border-0 border-b focus-within:outline-0 outline-none! border-default!",
+      wrapper: "rounded-none border-0 border-b focus-within:outline-0 outline-none! border-default!",
+      input: "px-2",
+      rightSlot: "pr-3",
     },
   },
   selectIcon: {
