@@ -1,5 +1,5 @@
 import { enableAutoUnmount, mount } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 import UModal from "../UModal.vue";
@@ -193,5 +193,40 @@ describe("UModal keyboard and lifecycle", () => {
       }),
     );
     expect(document.activeElement).toBe(modal.get('[data-test="first-input"]').element);
+  });
+
+  describe("inner wrapper scrolling", () => {
+    function mountWithTransitions(modelValue: boolean) {
+      return mount(UModal, {
+        attachTo: document.body,
+        props: { modelValue },
+        slots: { default: "Content" },
+        // Real transitions are needed: the scroll class depends on `after-enter`.
+        global: { stubs: { transition: false } },
+      });
+    }
+
+    function getInnerWrapperClasses(wrapper: ReturnType<typeof mountWithTransitions>) {
+      return wrapper.get('[vl-key="innerWrapper"]').classes();
+    }
+
+    it("enables scrolling when the modal mounts already open", async () => {
+      const wrapper = mountWithTransitions(true);
+
+      await vi.waitFor(() => {
+        expect(getInnerWrapperClasses(wrapper)).toContain("overflow-y-auto");
+      });
+      expect(getInnerWrapperClasses(wrapper)).not.toContain("overflow-y-hidden");
+    });
+
+    it("enables scrolling when the modal opens after mount", async () => {
+      const wrapper = mountWithTransitions(false);
+
+      await wrapper.setProps({ modelValue: true });
+
+      await vi.waitFor(() => {
+        expect(getInnerWrapperClasses(wrapper)).toContain("overflow-y-auto");
+      });
+    });
   });
 });

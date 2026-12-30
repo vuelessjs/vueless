@@ -277,12 +277,13 @@ const {
 </script>
 
 <template>
-  <Transition v-bind="config.overlayTransition">
+  <Transition v-bind="config.overlayTransition" appear>
     <div v-if="isShownModal" v-bind="overlayAttrs" />
   </Transition>
 
   <Transition
     v-bind="config.wrapperTransition"
+    appear
     @after-enter="isWrapperTransitionComplete = true"
     @leave="isWrapperTransitionComplete = false"
   >
