@@ -1,5 +1,5 @@
-import { flushPromises, mount } from "@vue/test-utils";
-import { describe, it, expect } from "vitest";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { describe, it, expect, afterEach } from "vitest";
 
 import UInputNumber from "../UInputNumber.vue";
 import UInput from "../../ui.form-input/UInput.vue";
@@ -10,6 +10,8 @@ import type { DOMWrapper } from "@vue/test-utils";
 import type { Props } from "../types";
 
 type InputWrapper = Omit<DOMWrapper<HTMLInputElement>, "exists">;
+
+enableAutoUnmount(afterEach);
 
 describe("UInputNumber.vue", () => {
   describe("Props", () => {
@@ -283,6 +285,76 @@ describe("UInputNumber.vue", () => {
       });
 
       expect(component.getComponent(UInput).props("dataTest")).toBe(dataTest);
+    });
+
+    describe("Min Fraction Digit – typed trailing zeros", () => {
+      function mountFractionInput(props: Partial<Props> = {}) {
+        return mount(UInputNumber, {
+          props: { valueType: "string", minFractionDigits: 4, maxFractionDigits: 6, ...props },
+          attachTo: document.body,
+        });
+      }
+
+      async function typeText(input: HTMLInputElement, text: string, cursorAt?: number) {
+        if (cursorAt !== undefined) input.setSelectionRange(cursorAt, cursorAt);
+
+        for (const char of text) {
+          const cursor = input.selectionStart ?? input.value.length;
+
+          input.value = input.value.slice(0, cursor) + char + input.value.slice(cursor);
+          input.setSelectionRange(cursor + 1, cursor + 1);
+          input.dispatchEvent(new InputEvent("input", { data: char }));
+          await flushPromises();
+        }
+      }
+
+      it("keeps zeros typed after min fraction digits and emits them", async () => {
+        const component = mountFractionInput();
+        const input = component.get("input");
+
+        await typeText(input.element, "1.000001");
+
+        expect(input.element.value).toBe("1,000001");
+        expect(component.emitted("update:modelValue")?.at(-1)).toEqual(["1.000001"]);
+      });
+
+      it("pads to min fraction digits while typing over the padding", async () => {
+        const component = mountFractionInput();
+        const input = component.get("input").element;
+
+        await typeText(input, "1.5");
+
+        expect(input.value).toBe("1,5000");
+      });
+
+      it("keeps typed zeros when editing the integer part", async () => {
+        const component = mountFractionInput();
+        const input = component.get("input").element;
+
+        await typeText(input, "1.00000");
+        await typeText(input, "2", 1);
+
+        expect(input.value).toBe("12,00000");
+      });
+
+      it("keeps typed zeros when inserting a digit inside the fraction", async () => {
+        const component = mountFractionInput();
+        const input = component.get("input").element;
+
+        await typeText(input, "1.00000");
+        await typeText(input, "5", 3);
+
+        expect(input.value).toBe("1,050000");
+      });
+
+      it("keeps typed zeros with a prefix and thousands separator", async () => {
+        const component = mountFractionInput({ prefix: "$" });
+        const input = component.get("input").element;
+
+        await typeText(input, "1234.000001");
+
+        expect(input.value).toBe("$1 234,000001");
+      });
     });
   });
 

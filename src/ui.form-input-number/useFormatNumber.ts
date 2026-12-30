@@ -226,8 +226,19 @@ export default function useFormatNumber(
       0,
       options.value.maxFractionDigits,
     );
+
+    // Padding never exceeds minFractionDigits, so a longer previous fraction was all typed.
+    // Otherwise digits before the cursor are typed and zeros after it are padding.
+    const prevFractionLength =
+      prevValue.value.split(options.value.decimalSeparator).at(1)?.length || 0;
+
+    const typedFractionLength =
+      prevFractionLength > options.value.minFractionDigits || decimalSeparatorIndex === -1
+        ? currentFraction.length
+        : Math.min(Math.max(cursorEnd - decimalSeparatorIndex - 1, 0), currentFraction.length);
+
     const actualMinFractionDigits = options.value.minFractionDigits
-      ? options.value.minFractionDigits
+      ? Math.max(options.value.minFractionDigits, typedFractionLength)
       : currentFraction.length;
 
     const newFormattedValue = getFormattedValue(newRawValue, {
