@@ -156,6 +156,7 @@
 .tippy-box[data-theme~="vueless"] {
   background-color: var(--vl-bg-inverted);
   color: var(--vl-text-inverted);
+  overflow-wrap: break-word;
 }
 
 .tippy-box[data-theme~="vueless"][data-placement^="top"] > .tippy-arrow:before {
