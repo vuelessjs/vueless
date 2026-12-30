@@ -34,6 +34,18 @@ describe("UListbox.vue", () => {
       expect(selectedIcon.exists()).toBe(true);
     });
 
+    it("Model Value – selected icon is pointer-events-none so clicks target the option", () => {
+      const component = mount(UListbox, {
+        props: {
+          modelValue: ["option1"],
+          options: defaultOptions,
+          multiple: true,
+        },
+      });
+
+      expect(component.findComponent(UIcon).classes()).toContain("pointer-events-none");
+    });
+
     it("Model Value – sets initial value correctly for multiple selection", () => {
       const initialValue = ["option1", "option2"];
 

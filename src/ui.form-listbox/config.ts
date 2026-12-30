@@ -83,7 +83,7 @@ export default /*tw*/ {
   addOptionButton: "{UButton} leading-none! sticky left-[calc(100%-2.15rem)] bottom-2 p-1",
   addOptionIcon: "{UIcon} bg-transparent",
   selectedIcon: {
-    base: "{UIcon}",
+    base: "{UIcon} pointer-events-none",
     defaults: {
       size: {
         sm: "2xs",
