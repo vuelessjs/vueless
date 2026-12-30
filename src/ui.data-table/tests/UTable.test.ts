@@ -1,6 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect } from "vitest";
-import { h, nextTick, ref } from "vue";
+import { defineComponent, h, nextTick, ref, shallowRef } from "vue";
 
 import UTable from "../UTable.vue";
 import UTableRow from "../UTableRow.vue";
@@ -12,7 +12,10 @@ import {
   LoaderProgressSymbol,
   createLoaderProgress,
 } from "../../ui.loader-progress/useLoaderProgress";
+import defaultConfig from "../config";
+import { TableEmptyStateSymbol } from "../constants";
 
+import type { Component } from "vue";
 import type { Column, Row, Props, ColumnObject } from "../types";
 
 describe("UTable.vue", () => {
@@ -290,6 +293,33 @@ describe("UTable.vue", () => {
       const tableRows = component.findAllComponents(UTableRow);
 
       expect(tableRows).toHaveLength(defaultRows.length);
+    });
+
+    it("Rows – renders the provided empty state component instead of UEmpty", async () => {
+      const EmptyState = defineComponent({
+        props: { description: { type: String, default: "" } },
+        setup: (props) => () => h("p", props.description),
+      });
+      const emptyState = shallowRef<Component | null>(EmptyState);
+      const component = mountUTable(getDefaultProps({ rows: [], dataTest: "test-table" }), {
+        global: {
+          provide: {
+            [LoaderProgressSymbol]: createLoaderProgress(),
+            [TableEmptyStateSymbol]: emptyState,
+          },
+        },
+      });
+
+      expect(component.findComponent(UEmpty).exists()).toBe(false);
+      const emptyStateWrapper = component.findComponent(EmptyState);
+
+      expect(emptyStateWrapper.props("description")).toBe(defaultConfig.i18n.noData);
+      expect(emptyStateWrapper.attributes("data-test")).toBe("test-table-empty");
+
+      emptyState.value = null;
+      await nextTick();
+
+      expect(component.findComponent(UEmpty).exists()).toBe(true);
     });
 
     it("Rows – renders empty state when no rows provided", () => {

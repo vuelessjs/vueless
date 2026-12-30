@@ -12,6 +12,7 @@ import {
   onBeforeUnmount,
   useTemplateRef,
   h,
+  inject,
 } from "vue";
 import { isEqual } from "lodash-es";
 
@@ -22,7 +23,7 @@ import { getDefaults, cx, getMergedConfig } from "../utils/ui";
 import { hasSlotContent } from "../utils/helper";
 
 import { PX_IN_REM } from "../constants";
-import { COMPONENT_NAME } from "./constants";
+import { COMPONENT_NAME, TableEmptyStateSymbol } from "./constants";
 
 import defaultConfig from "./config";
 import { normalizeColumns, getFlatRows, getRowChildrenIds } from "./utilTable";
@@ -134,6 +135,8 @@ const stickyFooterRowRef = useTemplateRef<HTMLTableRowElement>("sticky-footer-ro
 const stickyHeaderRowRef = useTemplateRef<HTMLDivElement>("sticky-header-row");
 const stickyActionHeaderRowRef = useTemplateRef<HTMLDivElement>("sticky-action-header-row");
 const actionHeaderRowRef = useTemplateRef<HTMLDivElement>("action-header-row");
+
+const emptyStateComponent = inject(TableEmptyStateSymbol, null);
 
 const { localeMessages } = useComponentLocaleMessages<typeof defaultConfig.i18n>(
   COMPONENT_NAME,
@@ -1592,7 +1595,14 @@ const BodyRows = () => {
             <td :colspan="colsCount" v-bind="bodyEmptyStateCellAttrs">
               <!-- @slot Use it to add custom empty state. -->
               <slot name="empty-state">
+                <component
+                  :is="emptyStateComponent"
+                  v-if="emptyStateComponent"
+                  :description="localeMessages.noData"
+                  :data-test="getDataTest('empty')"
+                />
                 <UEmpty
+                  v-else
                   size="md"
                   :description="localeMessages.noData"
                   v-bind="bodyEmptyStateAttrs"
