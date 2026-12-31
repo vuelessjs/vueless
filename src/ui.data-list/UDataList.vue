@@ -207,9 +207,9 @@ const {
             :data-test="getDataTest('table')"
             @drag-sort="onDragEnd"
           >
-            <!-- The nested list is built from `element.children` (`DataListItem[]`, not `TItem[]`),
-                 so it yields `SlotItem<DataListItem>`. `SlotItem` is all-optional, so forwarding it
-                 as `SlotItem<TItem>` promises nothing a deep child may lack. -->
+            <!-- The nested list is built from the untyped `element.children`, so it yields
+                 `SlotItem<DataListItem>`. `SlotItem<TItem>` already includes every nested child
+                 type of `TItem`, so forwarding it as `SlotItem<TItem>` promises nothing extra. -->
             <template #drag="slotProps">
               <!--
                 @slot Use it to add something instead of the drag icon.

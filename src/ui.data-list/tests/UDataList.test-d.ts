@@ -13,8 +13,8 @@ type LabelProps = Parameters<LabelSlot>[0];
 
 describe("UDataList types", () => {
   it("infers the caller's item shape in the label slot", () => {
-    expectTypeOf<LabelProps["item"]["label"]>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<LabelProps["item"]["owner"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<LabelProps["item"]["label"]>().toEqualTypeOf<string>();
+    expectTypeOf<LabelProps["item"]["owner"]>().toEqualTypeOf<string>();
     expectTypeOf<LabelProps["crossed"]>().toEqualTypeOf<boolean>();
   });
 
@@ -37,8 +37,8 @@ describe("UDataList types", () => {
     type ActionsProps = Parameters<NonNullable<UDataListSlots<UserItem>["actions"]>>[0];
 
     expectTypeOf<DragProps["iconName"]>().toEqualTypeOf<string>();
-    expectTypeOf<DragProps["item"]["label"]>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<ActionsProps["item"]["owner"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<DragProps["item"]["label"]>().toEqualTypeOf<string>();
+    expectTypeOf<ActionsProps["item"]["owner"]>().toEqualTypeOf<string>();
   });
 
   it("types the empty slot", () => {
@@ -48,25 +48,62 @@ describe("UDataList types", () => {
     expectTypeOf<EmptyProps["emptyDescription"]>().toEqualTypeOf<string>();
   });
 
-  it("does not promise the caller's members at depth >= 1", () => {
-    /* The component renders itself with `:list="element.children"`, and `children` is
-     * `DataListItem[]`, not `TItem[]` — so a nested child need not carry the parent's members.
-     * A runtime probe over 3 levels confirmed the grandchild arrives without `owner`. */
-    expectTypeOf<SlotItem<UserItem>["owner"]>().toEqualTypeOf<string | undefined>();
+  it("guarantees the caller's members when children have the item's own shape", () => {
+    expectTypeOf<SlotItem<UserItem>["owner"]>().toEqualTypeOf<string>();
 
-    /* The grandchild shape the probe actually observed must be assignable to every item slot. */
-    type Grandchild = { value: number; label: string; extraOnly: boolean };
+    interface TreeItem {
+      value: number;
+      label: string;
+      children?: TreeItem[];
+    }
 
-    type DragProps = Parameters<NonNullable<UDataListSlots<UserItem>["drag"]>>[0];
-    type ActionsProps = Parameters<NonNullable<UDataListSlots<UserItem>["actions"]>>[0];
+    /* Self-referencing item types terminate and keep every member required. */
+    expectTypeOf<SlotItem<TreeItem>["label"]>().toEqualTypeOf<string>();
+    expectTypeOf<SlotItem<TreeItem>["children"]>().toEqualTypeOf<DataListItem[] | undefined>();
+  });
 
-    expectTypeOf<Grandchild>().toExtend<LabelProps["item"]>();
-    expectTypeOf<Grandchild>().toExtend<DragProps["item"]>();
-    expectTypeOf<Grandchild>().toExtend<ActionsProps["item"]>();
+  it("does not treat an index signature as declared children", () => {
+    interface LooseItem {
+      value: string;
+      visible: boolean;
+      [key: string]: unknown;
+    }
 
-    /* `nestedKey` can open a nested list from a source `children` does not constrain, so even
-     * an item carrying none of the caller's members must be admitted. */
-    expectTypeOf<{ value: number }>().toExtend<LabelProps["item"]>();
+    expectTypeOf<SlotItem<LooseItem>["visible"]>().toEqualTypeOf<boolean>();
+    expectTypeOf<SlotItem<LooseItem>["value"]>().toEqualTypeOf<string>();
+
+    /* A slot item can be handed back to code typed with the caller's own item type. */
+    expectTypeOf<SlotItem<LooseItem>>().toExtend<LooseItem>();
+  });
+
+  it("types differently-shaped children as a union to narrow", () => {
+    /* The component renders itself with `:list="element.children"`, so a nested child reaches
+     * every item slot. A grandchild without `owner` makes `owner` unavailable until narrowed. */
+    type DeepItem = {
+      value: number;
+      label: string;
+      owner: string;
+      children: {
+        value: number;
+        label: string;
+        children: { value: number; label: string; extraOnly: boolean }[];
+      }[];
+    };
+
+    type DeepSlotItem = SlotItem<DeepItem>;
+
+    /* Members every level has stay guaranteed. */
+    expectTypeOf<DeepSlotItem["label"]>().toEqualTypeOf<string>();
+    expectTypeOf<DeepSlotItem["value"]>().toEqualTypeOf<number>();
+
+    /* Members only some levels have need narrowing. */
+    type HasOwner = "owner" extends keyof DeepSlotItem ? true : false;
+
+    expectTypeOf<HasOwner>().toEqualTypeOf<false>();
+    expectTypeOf<Extract<DeepSlotItem, { owner: string }>["owner"]>().toEqualTypeOf<string>();
+    expectTypeOf<
+      Extract<DeepSlotItem, { extraOnly: boolean }>["extraOnly"]
+    >().toEqualTypeOf<boolean>();
   });
 
   it("resolves Props with no type argument", () => {
