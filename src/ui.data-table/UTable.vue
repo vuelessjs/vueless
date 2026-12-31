@@ -67,55 +67,57 @@ const props = withDefaults(defineProps<Props<TRow, TCol>>(), {
   skeletonWidths: () => defaultConfig.defaults.skeletonWidths,
 });
 
-const emit = defineEmits([
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const emit = defineEmits<{
   /**
    * Triggers when the row is clicked.
    * @property {object} row
    */
-  "clickRow",
+  clickRow: [row: any];
 
   /**
    * Triggers when the row is double-clicked.
    * @property {object} row
    */
-  "doubleClickRow",
+  doubleClickRow: [row: any];
 
   /**
    * Triggers when the cell is clicked.
    * @property {object} cell
    */
-  "clickCell",
+  clickCell: [cell: any, row: any, key: any];
 
   /**
    * Triggers when row expanded.
    * @property {object} row
    */
-  "row-expand",
+  "row-expand": [row: any];
 
   /**
    * Triggers when row collapsed.
    * @property {object} row
    */
-  "row-collapse",
+  "row-collapse": [row: any];
 
   /**
    * Triggers when table row selected.
    * @property {array} row
    */
-  "update:selectedRows",
+  "update:selectedRows": [rows: SelectedSlotRow<TRow>[]];
 
   /**
    * Triggers when nested row expanded.
    * @property {array} rowId
    */
-  "update:expandedRows",
+  "update:expandedRows": [rowId: any];
 
   /**
    * Triggers when search matches are found.
    * @property {number} totalMatches
    */
-  "search",
-]);
+  search: [totalMatches: any];
+}>();
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 defineSlots<UTableSlots<TRow, TCol>>();
 
@@ -222,7 +224,7 @@ const isCheckedMoreOneTableItems = computed(() => {
   return Boolean(localSelectedRows.value.length);
 });
 
-/* Select-all includes nested children, which need not carry `TRow`'s members. */
+/* Select-all includes nested children; `SelectedSlotRow` types them from `TRow`'s children. */
 const selectedRowsSlotValue = computed(() => localSelectedRows.value as SelectedSlotRow<TRow>[]);
 
 const tableRowWidthStyle = computed(() => ({
@@ -951,7 +953,7 @@ function onChangeLocalSelectedRows(selectedRows: Row[]) {
   // Set flag to prevent selectAll watcher from triggering
   selectAll.value = !!selectedRows.length;
 
-  emit("update:selectedRows", localSelectedRows.value);
+  emit("update:selectedRows", selectedRowsSlotValue.value);
 }
 
 function clearSelectedItems() {

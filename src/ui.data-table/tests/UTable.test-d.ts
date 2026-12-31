@@ -1,6 +1,7 @@
 import { describe, it, expectTypeOf } from "vitest";
 
 import type {
+  NestedSlotRow,
   Props,
   RowId,
   SelectedSlotRow,
@@ -19,15 +20,15 @@ interface UserRow {
 type CellSlot = NonNullable<UTableSlots<UserRow>["cell-name"]>;
 type CellProps = Parameters<CellSlot>[0];
 
-/* The caller's own row members must all stay optional — see `SlotRow`. */
+/* Without differently-shaped children, the caller's members are guaranteed on slot rows. */
 type RequiredKeys<T> = {
   [K in keyof T]-?: object extends Pick<T, K> ? never : K;
 }[keyof T];
 
 describe("UTable types", () => {
   it("infers the caller's row shape in a cell slot", () => {
-    expectTypeOf<CellProps["row"]["name"]>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<CellProps["row"]["qty"]>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<CellProps["row"]["name"]>().toEqualTypeOf<string>();
+    expectTypeOf<CellProps["row"]["qty"]>().toEqualTypeOf<number>();
     expectTypeOf<CellProps["index"]>().toEqualTypeOf<number>();
     expectTypeOf<CellProps["cellIndex"]>().toEqualTypeOf<number>();
   });
@@ -55,56 +56,167 @@ describe("UTable types", () => {
     expectTypeOf<Parameters<Expand>[0]["expanded"]>().toEqualTypeOf<boolean>();
   });
 
-  it("does not promise the caller's members on selected rows", () => {
-    /* Select-all flattens nested children into the selection, and those need not carry
-     * `TRow`'s members — so the slot must not type them as guaranteed. */
-    expectTypeOf<SelectedSlotRow<UserRow>["name"]>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<SelectedSlotRow<UserRow>["qty"]>().toEqualTypeOf<number | undefined>();
-
-    /* A nested child, as `getFlatRows` actually produces it, must be assignable. */
-    expectTypeOf<{
-      id: number;
-      nestedLevel: number;
-      parentRowId: number;
-    }>().toExtend<SelectedSlotRow<UserRow>>();
+  it("guarantees the caller's members on selected rows", () => {
+    /* Select-all flattens nested children into the selection; `UserRow` has none, so the
+     * members stay guaranteed. */
+    expectTypeOf<SelectedSlotRow<UserRow>["name"]>().toEqualTypeOf<string>();
+    expectTypeOf<SelectedSlotRow<UserRow>["qty"]>().toEqualTypeOf<number>();
 
     /* Flattening metadata stays guaranteed. */
     expectTypeOf<SelectedSlotRow<UserRow>["nestedLevel"]>().toEqualTypeOf<number>();
   });
 
-  it("does not promise the caller's members on any row slot", () => {
-    /* `getFlatRows` recurses into `row.row`, and a nested child is typed `TableRow`, not `TRow`.
-     * Every row slot receives those children verbatim; `nested-row` receives nothing else. */
+  it("collapses a flat table's row slots to exactly the caller's row", () => {
     type Expand = Parameters<NonNullable<UTableSlots<UserRow>["expand"]>>[0];
-    type NestedRow = Parameters<NonNullable<UTableSlots<UserRow>["nested-row"]>>[0];
 
-    expectTypeOf<CellProps["row"]["name"]>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<Expand["row"]["name"]>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<NestedRow["row"]["name"]>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<NestedRow["row"]["qty"]>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<CellProps["row"]["name"]>().toEqualTypeOf<string>();
+    expectTypeOf<Expand["row"]["name"]>().toEqualTypeOf<string>();
+    expectTypeOf<Expand["row"]["qty"]>().toEqualTypeOf<number>();
 
-    /* The real nested-child shape recorded at these slots must be assignable to all of them. */
-    type NestedChild = {
+    /* Flattening metadata is always set by `getFlatRows`. */
+    expectTypeOf<Expand["row"]["nestedLevel"]>().toEqualTypeOf<number>();
+    expectTypeOf<Expand["row"]["id"]>().toExtend<RowId>();
+    expectTypeOf<undefined>().not.toExtend<Expand["row"]["id"]>();
+
+    /* A flat table has no nested rows, so `nested-row` never fires. */
+    expectTypeOf<NestedSlotRow<UserRow>>().toEqualTypeOf<never>();
+  });
+
+  it("guarantees the caller's members when children have the row's own shape", () => {
+    interface TreeRow {
       id: number;
-      label: string;
-      nestedLevel: number;
-      parentRowId: number;
+      name: string;
+      row?: TreeRow[];
+    }
+
+    type TreeSlotRow = SlotRow<TreeRow>;
+
+    /* Self-referencing row types terminate and keep every member required. */
+    expectTypeOf<TreeSlotRow["name"]>().toEqualTypeOf<string>();
+    expectTypeOf<TreeSlotRow["nestedLevel"]>().toEqualTypeOf<number>();
+
+    /* Inferred literal rows: a leaf child carries no `row`, which must not matter. */
+    type LiteralRow = {
+      id: number;
+      name: string;
+      row: { id: number; name: string }[];
     };
 
-    expectTypeOf<NestedChild>().toExtend<CellProps["row"]>();
-    expectTypeOf<NestedChild>().toExtend<Expand["row"]>();
-    expectTypeOf<NestedChild>().toExtend<NestedRow["row"]>();
+    expectTypeOf<SlotRow<LiteralRow>["name"]>().toEqualTypeOf<string>();
 
-    /* Flattening metadata is always set by `getFlatRows`, so it stays guaranteed. */
-    expectTypeOf<Expand["row"]["nestedLevel"]>().toEqualTypeOf<number>();
+    /* `nested-row` gets the same-shaped children, members required. */
+    type NestedRow = Parameters<NonNullable<UTableSlots<TreeRow>["nested-row"]>>[0];
+
+    expectTypeOf<NestedRow["row"]["name"]>().toEqualTypeOf<string>();
     expectTypeOf<NestedRow["row"]["nestedLevel"]>().toEqualTypeOf<number>();
-    expectTypeOf<NestedRow["row"]["id"]>().toExtend<RowId>();
-    expectTypeOf<undefined>().not.toExtend<NestedRow["row"]["id"]>();
+    expectTypeOf<NestedSlotRow<LiteralRow>["name"]>().toEqualTypeOf<string>();
+  });
+
+  it("does not treat an index signature as declared children", () => {
+    interface LooseRow {
+      id: number;
+      name: string;
+      [key: string]: unknown;
+    }
+
+    expectTypeOf<SlotRow<LooseRow>["name"]>().toEqualTypeOf<string>();
+  });
+
+  it("types differently-shaped children as a union to narrow", () => {
+    interface ChildLine {
+      id: string;
+      label: string;
+    }
+
+    interface ParentLine {
+      id: number;
+      name: string;
+      row?: ChildLine;
+    }
+
+    type LineSlotRow = SlotRow<ParentLine>;
+
+    /* `getFlatRows` emits the child too, so the slot row is a union, not a `ParentLine`. */
+    expectTypeOf<Extract<LineSlotRow, { name: string }>["name"]>().toEqualTypeOf<string>();
+    expectTypeOf<Extract<LineSlotRow, { label: string }>["label"]>().toEqualTypeOf<string>();
+    expectTypeOf<LineSlotRow["id"]>().toEqualTypeOf<number | string>();
+    expectTypeOf<LineSlotRow["nestedLevel"]>().toEqualTypeOf<number>();
+
+    /* A member only the parent has is not promised on every slot row. */
+    type HasName = "name" extends keyof LineSlotRow ? true : false;
+
+    expectTypeOf<HasName>().toEqualTypeOf<false>();
+
+    /* Selected rows include flattened children as well. */
+    expectTypeOf<SelectedSlotRow<ParentLine>>().toEqualTypeOf<LineSlotRow>();
+
+    /* `nested-row` only receives the inferred child type: no union, no narrowing. */
+    type NestedRow = Parameters<NonNullable<UTableSlots<ParentLine>["nested-row"]>>[0];
+
+    expectTypeOf<NestedRow["row"]["label"]>().toEqualTypeOf<string>();
+    expectTypeOf<NestedRow["row"]["id"]>().toEqualTypeOf<string>();
+
+    type NestedHasName = "name" extends keyof NestedRow["row"] ? true : false;
+
+    expectTypeOf<NestedHasName>().toEqualTypeOf<false>();
+
+    /* Grandchildren of another shape join the `nested-row` union. */
+    interface LeafLine {
+      id: string;
+      note: string;
+    }
+
+    interface MiddleLine {
+      id: string;
+      label: string;
+      row?: LeafLine[];
+    }
+
+    interface RootLine {
+      id: number;
+      name: string;
+      row?: MiddleLine[];
+    }
+
+    type DeepNested = NestedSlotRow<RootLine>;
+
+    expectTypeOf<Extract<DeepNested, { note: string }>["note"]>().toEqualTypeOf<string>();
+    expectTypeOf<Extract<DeepNested, { label: string }>["label"]>().toEqualTypeOf<string>();
+    expectTypeOf<Extract<DeepNested, { name: string }>>().toEqualTypeOf<never>();
   });
 
   it("resolves Props with no type argument", () => {
     expectTypeOf<Props>().toEqualTypeOf<Props<TableRow>>();
     expectTypeOf<Props<UserRow>["rows"]>().toEqualTypeOf<UserRow[]>();
+  });
+
+  it("accepts plain rows and the emitted selection in selectedRows", () => {
+    /* `NoInfer` keeps `rows` as the only inference source. */
+    type Selected = NonNullable<Props<UserRow>["selectedRows"]>[number];
+
+    expectTypeOf<UserRow>().toExtend<Selected>();
+    expectTypeOf<SelectedSlotRow<UserRow>>().toExtend<Selected>();
+    expectTypeOf<{ id: number; label: string }>().not.toExtend<Selected>();
+
+    interface ChildLine {
+      id: string;
+      label: string;
+    }
+
+    interface ParentLine {
+      id: number;
+      name: string;
+      row?: ChildLine[];
+    }
+
+    type SelectedLine = NonNullable<Props<ParentLine>["selectedRows"]>[number];
+
+    /* Nested children may be preselected, and the emitted selection includes them. */
+    expectTypeOf<ChildLine>().toExtend<SelectedLine>();
+    expectTypeOf<SelectedSlotRow<ParentLine>>().toExtend<SelectedLine>();
+    expectTypeOf<
+      Extract<SelectedSlotRow<ParentLine>, { label: string }>["label"]
+    >().toEqualTypeOf<string>();
   });
 
   it("narrows the dynamic slot keys to the known column keys", () => {
@@ -149,7 +261,7 @@ describe("UTable types", () => {
   it("keeps the row shape intact when the keys are narrowed", () => {
     type NarrowCell = Parameters<NonNullable<UTableSlots<UserRow, "name" | "qty">["cell-name"]>>[0];
 
-    expectTypeOf<NarrowCell["row"]["name"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<NarrowCell["row"]["name"]>().toEqualTypeOf<string>();
     expectTypeOf<NarrowCell["row"]["nestedLevel"]>().toEqualTypeOf<number>();
   });
 
@@ -167,13 +279,12 @@ describe("UTable types", () => {
 
     expectTypeOf<EmptyHeader>().toEqualTypeOf<WideHeader>();
 
-    /* No row slot may promise the caller's members, whatever `TCol` is. Only the flattening
-     * metadata stays required; `name`/`qty` must never appear among the required keys. */
+    /* Every row slot guarantees the caller's members, whatever `TCol` is. */
     expectTypeOf<RequiredKeys<EmptyCell["row"]>>().toEqualTypeOf<RequiredKeys<WideCell["row"]>>();
     expectTypeOf<RequiredKeys<NarrowCell["row"]>>().toEqualTypeOf<RequiredKeys<WideCell["row"]>>();
 
     type CallerKeys = Extract<RequiredKeys<SlotRow<UserRow>>, "name" | "qty">;
 
-    expectTypeOf<CallerKeys>().toEqualTypeOf<never>();
+    expectTypeOf<CallerKeys>().toEqualTypeOf<"name" | "qty">();
   });
 });

@@ -90,8 +90,10 @@ export interface Props<TRow extends TableRow = TableRow, TCol extends string = s
 
   /**
    * Selected rows.
+   * Accepts plain rows (or their nested children) and the selection emitted by
+   * `update:selectedRows`. `NoInfer` keeps `TRow` inferred from `rows` only.
    */
-  selectedRows?: TRow[];
+  selectedRows?: NoInfer<SelectedRowsItem<TRow>>[];
 
   /**
    * Selected rows id.
@@ -194,25 +196,78 @@ export interface Props<TRow extends TableRow = TableRow, TCol extends string = s
   dataTest?: string | null;
 }
 
-/* Drops `Row`'s `[key: string]: unknown` so slot rows only expose statically known keys. */
-type KnownKeys<T> = {
-  [K in keyof T as string extends K ? never : number extends K ? never : K]: T[K];
-};
+/* Unwraps `row` (a child or an array of children) to the child type; distributes over unions. */
+type UnwrapChildren<T> = T extends readonly (infer TChild)[] ? TChild : T;
+
+/* Type of a row's nested children, inferred from `row`, or `never` when the row declares none.
+ * An index signature alone (`[key: string]: unknown`) does not declare children: falling back to
+ * `TableRow` there would put a keyless member in the slot union and hide every caller key. */
+type ChildrenOf<TRow> = TRow extends unknown
+  ? "row" extends keyof TRow
+    ? unknown extends TRow["row" & keyof TRow]
+      ? never
+      : UnwrapChildren<NonNullable<TRow["row" & keyof TRow]>>
+    : never
+  : never;
 
 /**
- * Row shape exposed to slots: the caller's row plus the flattening metadata.
- *
- * `TRow`'s own keys are optional. Rows are flattened through `getFlatRows`, which recurses into
- * `row.row` — and `BaseRow.row` is `TableRow | TableRow[]`, not `TRow`, so a nested child need not
- * carry the parent's members. Every row slot (`cell-*`, `expand`, `nested-row`) receives those
- * children verbatim; `nested-row` receives nothing else. `BaseRow`/`FlatRow` metadata
- * (`id`, `nestedLevel`, …) is always set by the flattener, so it stays guaranteed.
+ * Every row type a table can render: `TRow` plus its nested children's types, recursively —
+ * exactly what `getFlatRows` emits. `TSeen` stops the recursion on self-referencing row types
+ * (`interface Node { row?: Node[] }`).
  */
-export type SlotRow<TRow extends TableRow = TableRow> = Partial<KnownKeys<TRow>> &
-  KnownKeys<FlatRow>;
+type FlatRowsOf<TRow, TSeen = never> = TRow extends unknown
+  ? [TRow] extends [TSeen]
+    ? never
+    : TRow | FlatRowsOf<ChildrenOf<TRow>, TSeen | TRow>
+  : never;
+
+/* Drops `Row`'s `[key: string]: unknown` and the nested-children key, so slot rows only expose
+ * statically known keys. `row` comes from `FlatRow`: a flattened child need not have children. */
+type KnownKeys<T> = {
+  [K in keyof T as string extends K
+    ? never
+    : number extends K
+      ? never
+      : K extends "row"
+        ? never
+        : K]: T[K];
+};
+
+/* Slot shape of one flattened row type: its own known keys plus the flattening metadata. */
+type FlatSlotRow<TRow> = TRow extends unknown
+  ? KnownKeys<TRow> & KnownKeys<FlatRow> & Pick<FlatRow, "row">
+  : never;
+
+/**
+ * Row shape exposed to the `cell-*` / `expand` slots and selected rows: the caller's row plus
+ * the flattening metadata. A flat table (no `row` key) gets exactly `TRow`'s keys, all required.
+ *
+ * Rows are flattened through `getFlatRows`, which recurses into `row.row`, so a slot can receive
+ * the top-level rows and every nested child. The slot row is therefore built from `TRow` and the
+ * types of its nested children, recursively:
+ * - children with the row's own shape (or no children) → the caller's members are all required;
+ * - differently-shaped children → a union, narrowed with `in` (e.g. `"rows" in row`).
+ *
+ * `BaseRow`/`FlatRow` metadata (`id`, `nestedLevel`, …) is always set by the flattener.
+ */
+export type SlotRow<TRow extends TableRow = TableRow> = FlatSlotRow<FlatRowsOf<TRow>>;
+
+/**
+ * Row shape exposed to the `nested-row` slot. It only fires for nested rows (those with a
+ * `parentRowId`, at any depth), so it is built from `TRow`'s nested children only, recursively.
+ * The child type is inferred from `TRow["row"]`, so children may have a different shape.
+ */
+export type NestedSlotRow<TRow extends TableRow = TableRow> = FlatSlotRow<
+  FlatRowsOf<ChildrenOf<TRow>>
+>;
 
 /* Selected rows carry the same guarantee: select-all flattens nested children into the selection. */
 export type SelectedSlotRow<TRow extends TableRow = TableRow> = SlotRow<TRow>;
+
+/* A `selectedRows` prop entry: a plain row or nested child, or a row emitted by `update:selectedRows`. */
+export type SelectedRowsItem<TRow extends TableRow = TableRow> =
+  | FlatRowsOf<TRow>
+  | SelectedSlotRow<TRow>;
 
 export interface UTableStaticSlots<TRow extends TableRow = TableRow> {
   "header-counter"?: (props: { total: number }) => unknown;
@@ -223,7 +278,11 @@ export interface UTableStaticSlots<TRow extends TableRow = TableRow> {
   "empty-state"?: () => unknown;
   footer?: (props: { colsCount: number }) => unknown;
   expand?: (props: { index: number; row: SlotRow<TRow>; expanded: boolean }) => unknown;
-  "nested-row"?: (props: { index: number; row: SlotRow<TRow>; nestedLevel: number }) => unknown;
+  "nested-row"?: (props: {
+    index: number;
+    row: NestedSlotRow<TRow>;
+    nestedLevel: number;
+  }) => unknown;
 }
 
 /**
